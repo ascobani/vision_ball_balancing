@@ -1,7 +1,11 @@
 #include "servo.h"
+#include <initializer_list>
 #include <math.h>
 #include "driver/ledc.h"
 #include "esp_log.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
+#include "ik_3rrs.h"
 
 static const char *TAG = "servo";
 
@@ -183,21 +187,36 @@ esp_err_t servo_set_all_heights_mm(float h1_mm, float h2_mm, float h3_mm) {
     return servo_set_height_offset_mm(2, h3_mm);
 }
 
-esp_err_t servo_set_platform_tilt(float tilt_x_deg, float tilt_y_deg, float heave_z_mm) {
-    // eğimi max değerle sınırla
-    if (tilt_x_deg > SERVO_MAX_TILT_DEG) tilt_x_deg = SERVO_MAX_TILT_DEG;
-    if (tilt_x_deg < -SERVO_MAX_TILT_DEG) tilt_x_deg = -SERVO_MAX_TILT_DEG;
-    if (tilt_y_deg > SERVO_MAX_TILT_DEG) tilt_y_deg = SERVO_MAX_TILT_DEG;
-    if (tilt_y_deg < -SERVO_MAX_TILT_DEG) tilt_y_deg = -SERVO_MAX_TILT_DEG;
-
-    float tx_rad = (tilt_x_deg * (float)M_PI) / 180.0f;
-    float ty_rad = (tilt_y_deg * (float)M_PI) / 180.0f;
-
-    float heights[SERVO_COUNT];
-    for (int i = 0; i < SERVO_COUNT; i++) {
-        float x_i = PLATFORM_RADIUS_MM * cosf(SERVO_MOUNT_ANGLES_RAD[i]);// i. servonun platformdaki konumu (x_i, y_i)
-        float y_i = PLATFORM_RADIUS_MM * sinf(SERVO_MOUNT_ANGLES_RAD[i]);
-        heights[i] = heave_z_mm + (x_i * sinf(tx_rad)) + (y_i * sinf(ty_rad));// bu eğim için o köşenin yükselmesi/alçalması gereken mm
+esp_err_t servo_set_platform_tilt(float tilt_x_deg, float tilt_y_deg) {
+    // Gercek mekanizmanin (3-RRS) ters kinematigi, olculer CAD modelinden: ik_3rrs.h.
+    // +X tarafinin alcalmasi Y ekseni etrafinda +, +Y tarafinin alcalmasi X ekseni etrafinda - donme.
+    float angles[SERVO_COUNT];
+    if (!ik3rrs::servoAngles(-tilt_y_deg, tilt_x_deg, angles)) {
+        return ESP_ERR_INVALID_ARG; // ulasilamayan poz: servolar oldugu yerde kalir
     }
-    return servo_set_all_heights_mm(heights[0], heights[1], heights[2]);
+    return servo_set_all_angles(angles[0], angles[1], angles[2]);
+}
+
+void servo_test(void) {
+    ESP_LOGI(TAG, "Servo test: all servos to %d degrees", SERVO_CENTER_ANGLE);
+    if (servo_init() != ESP_OK) {
+        return; // servo_init logs the reason
+    }
+    vTaskDelay(pdMS_TO_TICKS(2000));
+
+    // The last round (servo == SERVO_COUNT) moves all of them together.
+    for (int servo = 0; servo <= SERVO_COUNT; servo++) {
+        for (const int offset : {10, -10, 0}) {
+            const float angle = SERVO_CENTER_ANGLE + offset;
+            if (servo < SERVO_COUNT) {
+                ESP_LOGI(TAG, "Servo %d: %.0f degrees", servo + 1, angle);
+                servo_set_angle(servo, angle);
+            } else {
+                ESP_LOGI(TAG, "All servos: %.0f degrees", angle);
+                servo_set_all_angles(angle, angle, angle);
+            }
+            vTaskDelay(pdMS_TO_TICKS(1000));
+        }
+    }
+    ESP_LOGI(TAG, "Servo test done; servos hold %d degrees", SERVO_CENTER_ANGLE);
 }

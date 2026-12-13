@@ -28,9 +28,9 @@ struct BallVelocity {
     float y;
 };
 
+// Returns 0 while the ball is not detected and on the first frame it is seen again.
 BallVelocity update_velocity(
     BallTracker &state,
-    float x,
-    float y,
+    const BallPosition &pos,
     uint64_t nowUs
     );

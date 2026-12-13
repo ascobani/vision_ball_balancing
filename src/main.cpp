@@ -1,7 +1,9 @@
+#include <unistd.h>
+
 #include "esp_system.h"
-#include "freertos/FreeRTOS.h"
-#include "freertos/task.h"
 #include "esp_timer.h"
+
+#include "balance.hpp"
 #include "camera.h"
 #include "config.h"
 #include "logger.h"
@@ -17,56 +19,61 @@ extern "C" void app_main(void) {
                   esp_err_to_name(cameraError), static_cast<unsigned int>(cameraError));
         return;
     }
-    LOG_INFO("Camera ready; capture interval: %d ms", CAM_CAPTURE_INTERVAL_MS);
-    const esp_err_t servoError = servo_init();
-    if (servoError != ESP_OK) {
-        LOG_ERROR("Servo initialization failed: %s (0x%x)",
-                  esp_err_to_name(servoError), static_cast<unsigned int>(servoError));
-        return;
-    }
 
-    LOG_INFO("Servos initialized and centered at %d deg", SERVO_CENTER_ANGLE);
+    LOG_INFO("Camera ready");
 
-    BallVelocity velocity{};
-    BallTracker state;
+    BallTracker tracker;
+    Balancer balancer;
+
+    // Set from the console: 0 servos untouched, 'l' level, 'x' tilt toward the pole, 'b' balance.
+    char mode = 0;
 
     for (;;) {
+        // No delay in this loop: capture_picture() sleeps until the camera has a new frame.
         camera_fb_t *picture = capture_picture();
-        if (picture != nullptr) {
-            // görüntünün ortası, top buraya gelsin istiyoruz
-            const float center_x = static_cast<float>(picture->width) / 2.0f;
-            const float center_y = static_cast<float>(picture->height) / 2.0f;
-
-            BallPosition pos = process_picture(*picture);
-
-            LOG_INFO(
-                "Ball position: x=%d, y=%d, detected=%d",
-                pos.x,
-                pos.y,
-                static_cast<int>(pos.detected)
-            );
-
-            release_picture(picture);
-
-            velocity = update_velocity(state, pos.x, pos.y, esp_timer_get_time());
-            LOG_INFO("Velocity: vX:%.2f vY:%.2f", velocity.x, velocity.y);
-
-            if (pos.detected) {
-                // topun ortadan ne kadar uzak (-1 ile 1 arası)
-                const float error_x = (center_x - static_cast<float>(pos.x)) / center_x;
-                const float error_y = (center_y - static_cast<float>(pos.y)) / center_y;
-
-                // P konuma, D hıza bakıyor. 0.05 hız katsayısı, deneyerek ayar çektik
-                const float tilt_x_deg = (PID_KP * error_x * SERVO_MAX_TILT_DEG) - (PID_KD * velocity.x * 0.05f);
-                const float tilt_y_deg = (PID_KP * error_y * SERVO_MAX_TILT_DEG) - (PID_KD * velocity.y * 0.05f);
-
-                // eğimi servolara göndermek için
-                servo_set_platform_tilt(tilt_x_deg, tilt_y_deg, 0.0f);
-            } else {
-                // top görünmüyorsa platform düz kalacak
-                servo_center_all();
-            }
+        if (picture == nullptr) {
+            continue;
         }
-        vTaskDelay(pdMS_TO_TICKS(CAM_CAPTURE_INTERVAL_MS));
+
+        const BallPosition pos = process_picture(*picture);
+        const uint64_t now = esp_timer_get_time();
+        const BallVelocity velocity = update_velocity(tracker, pos, now);
+
+        Tilt tilt{0, 0};
+        if (mode == 'x') {
+            tilt.x = 4;
+        } else if (mode == 'b') {
+            tilt = balance_step(balancer, pos, velocity, now);
+        }
+        if (mode != 0) {
+            servo_set_platform_tilt(tilt.x, tilt.y);
+        }
+        LOG_INFO("Ball: %d at %.1f %.1f  Velocity: vX:%.2f vY:%.2f  Tilt: %.2f %.2f",
+                 pos.detected, pos.x, pos.y, velocity.x, velocity.y, tilt.x, tilt.y);
+
+        // The read does not block; command stays 0 if no key was sent.
+        char command = 0;
+        read(STDIN_FILENO, &command, 1);
+        if (command == 'p') {
+            dump_picture(*picture); // for tools/get_image.py
+        }
+        release_picture(picture);
+
+        if (command == 's') {
+            servo_test();
+        } else if (command == 'l' || command == 'x' || command == 'b') {
+            if (mode == 0 && servo_init() != ESP_OK) {
+                LOG_ERROR("Servo initialization failed");
+                continue;
+            }
+            mode = command;
+            balancer.trimX = balancer.trimY = 0;
+            balancer.prevTime = 0;
+        } else if (command >= '1' && command <= '6') {
+            // 1/2 kp, 3/4 ki, 5/6 kd: odd keys lower the gain by 10 %, even keys raise it.
+            float *gains[] = {&balancer.kp, &balancer.ki, &balancer.kd};
+            *gains[(command - '1') / 2] *= (command - '0') % 2 ? 0.9f : 1.1f;
+            LOG_WARN("Gains: kp %.4f ki %.4f kd %.4f", balancer.kp, balancer.ki, balancer.kd);
+        }
     }
 }

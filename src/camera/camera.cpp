@@ -1,5 +1,8 @@
 #include "camera.h"
 
+#include <cstdio>
+#include <string>
+
 #include "esp_psram.h"
 
 #include "config.h"
@@ -42,11 +45,27 @@ esp_err_t init_camera(void) {
     cameraConfig.pixel_format = PIXFORMAT_GRAYSCALE;
     cameraConfig.frame_size = FRAMESIZE_QVGA;
     cameraConfig.jpeg_quality = 12; // Only used if pixel_format is JPEG.
-    cameraConfig.fb_count = 1;
+    // Two buffers: the sensor fills one while we process the other, always newest first.
+    cameraConfig.fb_count = 2;
     cameraConfig.fb_location = CAMERA_FB_IN_PSRAM;
-    cameraConfig.grab_mode = CAMERA_GRAB_WHEN_EMPTY;
+    cameraConfig.grab_mode = CAMERA_GRAB_LATEST;
 
-    return esp_camera_init(&cameraConfig);
+    const esp_err_t error = esp_camera_init(&cameraConfig);
+    if (error != ESP_OK) {
+        return error;
+    }
+
+    // The driver runs the OV3660 at 11 fps for QVGA. Use the PLL setting it keeps for
+    // smaller frames: twice the sensor clock (40 MHz), same 10 MHz pixel clock.
+    sensor_t *sensor = esp_camera_sensor_get();
+    if (sensor->id.PID == OV3660_PID) {
+        // bypass, multiplier, sys_div, root_2x, pre_div, seld5, pclk_manual, pclk_div
+        if (sensor->set_pll(sensor, 0, 8, 1, 0, 0, 0, 1, 8) != 0) {
+            LOG_WARN("Could not raise the sensor clock; staying at the default frame rate");
+        }
+    }
+
+    return ESP_OK;
 }
 
 camera_fb_t *capture_picture(void) {
@@ -68,4 +87,22 @@ void release_picture(camera_fb_t *picture) {
     if (picture != nullptr) {
         esp_camera_fb_return(picture);
     }
+}
+
+void dump_picture(const camera_fb_t &picture) {
+    // Hex, not raw bytes: the console rewrites \n as \r\n, which corrupts binary data.
+    // One puts() per row keeps log lines from other tasks out of the middle of a row.
+    static constexpr char HEX[] = "0123456789abcdef";
+    std::string row(picture.width * 2, '0');
+
+    printf("IMG %zu %zu\n", picture.width, picture.height);
+    for (size_t y = 0; y < picture.height; y++) {
+        for (size_t x = 0; x < picture.width; x++) {
+            const uint8_t pixel = picture.buf[y * picture.width + x];
+            row[2 * x] = HEX[pixel >> 4];
+            row[2 * x + 1] = HEX[pixel & 0x0F];
+        }
+        puts(row.c_str());
+    }
+    puts("IMG END");
 }

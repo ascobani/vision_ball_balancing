@@ -1,17 +1,14 @@
 # Servo control
 
-This directory is reserved for servo PWM initialization and output updates.
-It has no implementation yet and does not drive any pins.
+`servo.cpp` drives the three MG90S servos with LEDC PWM at 50 Hz. Pins, pulse limits
+and angles come from `src/common/config.h`. LEDC timer 0 and channel 0 belong to the
+camera clock, so servos use timer 1 and channels 1 to 3.
 
-Put source files and headers together here. Add each new source file to `SRCS`
-in `src/CMakeLists.txt`, for example `"servo/servo.cpp"`. This directory is
-already listed in `INCLUDE_DIRS`, so code can include its headers without
-relative paths. Add any required ESP-IDF driver to `PRIV_REQUIRES` in the same
-CMake file.
+The servos get no signal until a key is pressed, see `../control/README.md`.
 
-Use the existing pin assignments, frequency, and pulse limits from
-`src/common/config.h`. LEDC timer 0 and channel 0 are reserved
-for the camera clock, so servo PWM must use a different timer and channels.
+## Servo test
 
-Keep image analysis in `image_processing/`. The application coordinates
-detection, control decisions, and calls to the servo module.
+Power the servos from their own 5 V supply (3 A or more), never from the board's pins,
+and connect the supply's ground to the board's ground. For the first run, take the arms
+off the servos. Open the serial monitor and press `s`: all servos go to 90 degrees, then
+each one moves to 100, 80 and 90, then all three together.

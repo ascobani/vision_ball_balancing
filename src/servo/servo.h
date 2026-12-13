@@ -17,5 +17,10 @@ esp_err_t servo_center_all(void);
 float servo_height_to_angle(float height_offset_mm);
 esp_err_t servo_set_height_offset_mm(uint8_t servo_index, float height_offset_mm);
 esp_err_t servo_set_all_heights_mm(float h1_mm, float h2_mm, float h3_mm);
-esp_err_t servo_set_platform_tilt(float tilt_x_deg, float tilt_y_deg, float heave_z_mm = 0.0f);
+
+// Tilt in degrees: +x rolls the ball toward the camera pole, +y toward servo 1.
+esp_err_t servo_set_platform_tilt(float tilt_x_deg, float tilt_y_deg);
+
+// Centre all servos, then move each one and all together by +/- 10 degrees. Blocks ~14 s.
+void servo_test(void);
 #endif

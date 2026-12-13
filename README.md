@@ -5,6 +5,12 @@ PlatformIO. The application uses C++ and ESP-IDF directly, with no Arduino
 framework. The pinned pioarduino platform 55.03.38-1 provides ESP-IDF 5.5.4.
 The board uses 8 MB flash, octal PSRAM, and a native USB Serial/JTAG console.
 
+## Where things are
+
+- `src/control/README.md`: keys, first run on the real machine, and tuning
+- `tools/simulator/simulator.html`: simulator, open it in a browser
+- `hardware/`: 3D files (STL, STEP, 3MF) and assembly notes in `hardware/OKU_BENI.md`
+
 ## Open in CLion
 
 Use **File → Open**, select `platformio.ini`, then **Open as Project**.
@@ -44,8 +50,8 @@ LED blink example has been replaced by camera capture.
 
 The application stops camera startup with an error log if PSRAM is missing or
 camera initialization fails. If an individual capture returns no frame, it logs
-the failure and retries after the normal delay. Ball detection and servo control
-are not implemented yet.
+the failure and retries. Ball detection, balancing and servo control run in the same
+loop; the servos stay off until a key is pressed, see `src/control/README.md`.
 
 The camera driver is declared in `src/idf_component.yml` and pinned to 2.1.8.
 ESP-IDF's component manager downloads it and loads its Kconfig automatically;
@@ -56,6 +62,23 @@ mode, rather than the older ESP32-specific setting from the supplied example.
 The servo driver, `espressif/servo`, is also declared in `src/idf_component.yml`
 and pinned to 1.0.0. It is available through `#include "iot_servo.h"` for future
 servo control code.
+
+## Get an image from the camera buffer
+
+With the firmware running and the serial monitor closed:
+
+```sh
+~/.platformio/penv/bin/python tools/get_image.py frame.png
+```
+
+PlatformIO's Python already includes `pyserial`. The script sends `p` over USB,
+the firmware prints the current frame, and the script saves it as a PNG. It also
+prints the brightness values needed to set `BALL_MIN_BRIGHTNESS` in
+`src/common/config.h`, and warns if anything bright touches the image border.
+The detector averages every bright pixel in view, so anything bright besides
+the ball pulls the measured position away from it.
+
+The main loop pauses while a frame is sent. Do not request one while balancing.
 
 ## Reading the embedded example
 

@@ -56,13 +56,29 @@
 #define CAM_XCLK_FREQ_HZ        20000000
 #define CAM_CAPTURE_INTERVAL_MS 33      // ~30 fps (1000 / 30)
 
+// Ball detection: white ball on a black platform.
+// Calibrate with tools/get_image.py; it depends on lighting and auto exposure.
+#define BALL_MIN_BRIGHTNESS     140     // 0 black .. 255 white
+#define BALL_MIN_PIXELS         30      // Fewer bright pixels than this is noise
+
+// Platform in the image. Measure these in a tools/get_image.py frame once the camera is
+// fixed. Everything outside this circle is ignored.
+#define PLATFORM_CENTER_X_PX    160
+#define PLATFORM_CENTER_Y_PX    120
+#define PLATFORM_RADIUS_PX      110
+#define PLATFORM_DIAMETER_MM    172.5f  // top_panel in the CAD model
+// Angle that turns image directions into robot directions, see src/control/README.md.
+#define CAMERA_ROTATION_DEG     0.0f
+
 #define CONTROL_FREQUENCY_HZ    100
 #define CONTROL_INTERVAL_MS     (1000 / CONTROL_FREQUENCY_HZ)
 
-// Initial values - must be tuned
-#define PID_KP                  1.0f
-#define PID_KI                  0.0f
-#define PID_KD                  0.0f
+// Starting values from tools/simulator - must be tuned on the real platform
+#define PID_KP                  0.04f   // degrees of tilt per mm from the centre
+#define PID_KI                  0.02f   // degrees per second per mm
+#define PID_KD                  0.04f  // degrees per mm/s
+#define BALANCE_MAX_TILT_DEG    8.0f
+#define BALANCE_MAX_TRIM_DEG    3.0f    // Limit of the integral part
 
 // Mechanical dimensions for inverse kinematics (in millimeters & degrees)
 #define SERVO_ARM_LENGTH_MM     20.0f   // Servo kolunun (horn) delikler arasi uzunlugu (mm)
