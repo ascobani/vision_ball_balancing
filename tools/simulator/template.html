@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ball balancer simulator</title>
+<style>
+:root { --bg:#f4f5f3; --panel:#fff; --ink:#1d2320; --soft:#5c6761; --line:#d8ddd9; --go:#0b7a5b; --warn:#b3381e; }
+@media (prefers-color-scheme: dark) { :root { --bg:#151917; --panel:#1e2421; --ink:#e8edea; --soft:#9aa69f; --line:#333c37; --go:#3fc79b; --warn:#ff8a6b; } }
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--ink); font:15px/1.45 system-ui,sans-serif; }
+main { max-width:1180px; margin:0 auto; padding:20px 16px 32px; }
+h1 { font-size:21px; margin:0 0 2px; } h2 { font-size:14px; margin:0 0 8px; }
+p { margin:0; color:var(--soft); }
+#status { display:flex; gap:12px; align-items:baseline; flex-wrap:wrap; margin:14px 0; font-size:17px; font-weight:600; min-height:26px; }
+.grid { display:grid; grid-template-columns:minmax(0,1.5fr) minmax(0,1fr); gap:14px; }
+@media (max-width:820px) { .grid { grid-template-columns:minmax(0,1fr); } }
+section { background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:14px; min-width:0; }
+.stack { display:grid; gap:14px; align-content:start; }
+canvas { display:block; width:100%; height:auto; }
+#cam { border-radius:4px; cursor:crosshair; touch-action:none; }
+.row { display:flex; flex-wrap:wrap; gap:8px; }
+button { font:inherit; padding:8px 13px; border:1px solid var(--line); border-radius:6px; background:var(--bg); color:var(--ink); cursor:pointer; }
+button:hover { border-color:var(--soft); } button:focus-visible, input:focus-visible { outline:2px solid var(--go); outline-offset:2px; }
+button.main { background:var(--go); border-color:var(--go); color:var(--panel); font-weight:600; }
+button[aria-pressed=true] { border-color:var(--go); box-shadow:inset 0 0 0 1px var(--go); }
+kbd { font:12px ui-monospace,monospace; opacity:.75; margin-left:5px; }
+label { display:grid; grid-template-columns:1fr auto; gap:0 10px; margin-top:9px; font-size:14px; }
+label output, td { font-variant-numeric:tabular-nums; } label input { grid-column:1/-1; width:100%; accent-color:var(--go); margin:2px 0 0; }
+table { border-collapse:collapse; width:100%; font-size:14px; } td { padding:3px 0; border-bottom:1px solid var(--line); } td:last-child { text-align:right; }
+.hint { font-size:13px; margin-top:8px; }
+</style>
+</head>
+<body>
+<main>
+<h1>Ball balancer simulator</h1>
+<p>Runs the firmware's own vision, balancing, kinematics and servo code on simulated hardware with your CAD dimensions.</p>
+<div id="status" role="status"></div>
+<div class="grid">
+  <div class="stack">
+    <section><canvas id="view" width="1280" height="900" aria-label="3D view of the platform, servo arms and ball"></canvas></section>
+    <section><h2>Distance from the centre, last 15 seconds</h2><canvas id="plot" width="1280" height="260" aria-label="Plot of ball distance from the centre"></canvas></section>
+    <section>
+      <h2>Try a problem</h2>
+      <div class="row" id="cases"></div>
+      <div id="sliders"></div>
+    </section>
+  </div>
+  <div class="stack">
+    <section>
+      <div class="row">
+        <button class="main" data-key="b">Balance<kbd>b</kbd></button>
+        <button data-key="l">Level<kbd>l</kbd></button>
+        <button data-key="x">Tilt to pole<kbd>x</kbd></button>
+        <button id="flick">Flick ball</button>
+        <button id="reset">Start over</button>
+      </div>
+      <p class="hint">Same keys as on the board. <kbd>1</kbd>–<kbd>6</kbd> change the gains.</p>
+    </section>
+    <section>
+      <h2>What the camera sees</h2>
+      <canvas id="cam" width="320" height="240" aria-label="Simulated camera image, click to place the ball"></canvas>
+      <p class="hint">Click to put the ball somewhere else. The cross is where the firmware thinks the ball is.</p>
+    </section>
+    <section><h2>Live values</h2><table id="values"></table></section>
+  </div>
+</div>
+</main>
+<script>
+const WASM = "@@WASM@@";
+const OPT = {FRAME_MS:0, LOST:1, PLAY:2, TABLE:3, ARM:4, DESK:5, CAMERA:6, GRAVITY:7, SERVO:8, DELAY:9};
+const SLIDERS = [
+  ["Extra delay", "DELAY", 0, 250, 10, 0, "ms"], ["Camera frame time", "FRAME_MS", 45, 180, 45, 45, "ms"],
+  ["Play in gears and joints", "PLAY", 0, 4, .1, .5, "°"], ["Table off level", "TABLE", 0, 6, .5, 1, "°"],
+  ["Servo arms mounted off", "ARM", 0, 12, .5, 0, "°"], ["Lost frames", "LOST", 0, .8, .02, .02, "%"],
+];
+const CASES = [
+  ["As designed", {}], ["Loose joints", {PLAY:1.5}], ["Table not level", {TABLE:3}], ["Arms mounted 8° off", {ARM:8}],
+  ["11 fps camera", {FRAME_MS:90}], ["Too much delay", {DELAY:200}], ["Camera turned 90°", {CAMERA:90}],
+];
+// Geometry from ik_3rrs.h
+const SH_R=40, SH_Z=-9.79, L1=45, RB=71.402, TOP=21, R=86.25, BALL=20, ANG=[90,210,330].map(a=>a*Math.PI/180);
+const $ = id => document.getElementById(id), css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+let sim, history = [], seed = 1, current = 0, last = 0, textAt = 0;
+
+const state = () => { const f = new Float32Array(sim.memory.buffer, sim.sim_state(), 26); return {
+  t:f[0], x:f[1], y:f[2], on:f[5], held:f[6], roll:f[7], pitch:f[8], z:f[9], servo:[...f.slice(10,13)], arm:[...f.slice(13,16)],
+  seen:f[16], px:f[17], py:f[18], tiltX:f[19], tiltY:f[20], kp:f[21], ki:f[22], kd:f[23], mode:String.fromCharCode(f[24]) }; };
+
+function applyCase(i) {
+  current = i; sim.sim_reset(seed++); history = [];
+  const set = CASES[i][1];
+  for (const k in set) sim.sim_option(OPT[k], set[k]);
+  document.querySelectorAll("#sliders input").forEach(el => { el.value = set[el.dataset.o] ?? el.dataset.d; showSlider(el); });
+  document.querySelectorAll("#cases button").forEach((b, j) => b.setAttribute("aria-pressed", j === i));
+  sim.sim_key(108); sim.sim_step(600);
+}
+function showSlider(el) { const v = +el.value; el.previousElementSibling.textContent = el.dataset.o === "LOST" ? Math.round(v*100)+" %" : v + (el.dataset.u === "°" ? "°" : " "+el.dataset.u); }
+function key(k) { sim.sim_key(k.charCodeAt(0)); }
+
+function rot(roll, pitch) { const r=roll*Math.PI/180, p=pitch*Math.PI/180, cr=Math.cos(r), sr=Math.sin(r), cp=Math.cos(p), sp=Math.sin(p);
+  return [[cp, sp*sr, sp*cr], [0, cr, -sr], [-sp, cp*sr, cp*cr]]; }
+const mul = (M, v) => M.map(r => r[0]*v[0] + r[1]*v[1] + r[2]*v[2]);
+
+function drawView(s) {
+  const c = $("view"), g = c.getContext("2d"), az = 40*Math.PI/180, el = 24*Math.PI/180;
+  const P = v => { const a = v[0]*Math.cos(az) - v[1]*Math.sin(az), d = v[0]*Math.sin(az) + v[1]*Math.cos(az);
+    const q = 1 + (d*Math.cos(el) - v[2]*Math.sin(el)) / 1500; return [600 + a*4/q, 580 - (v[2]*Math.cos(el) + d*Math.sin(el))*4/q]; };
+  const poly = (pts, fill, stroke, w=2) => { g.beginPath(); pts.forEach((v, i) => { const p = P(v); i ? g.lineTo(...p) : g.moveTo(...p); }); g.closePath(); if (fill) { g.fillStyle=fill; g.fill(); } if (stroke) { g.strokeStyle=stroke; g.lineWidth=w; g.stroke(); } };
+  const bar = (a, b, col, w) => { g.beginPath(); g.moveTo(...P(a)); g.lineTo(...P(b)); g.strokeStyle=col; g.lineWidth=w; g.lineCap="round"; g.stroke(); };
+  const ring = (r, z) => Array.from({length:60}, (_, i) => [r*Math.cos(i*Math.PI/30), r*Math.sin(i*Math.PI/30), z]);
+  g.clearRect(0, 0, c.width, c.height);
+  const ink = css("--ink"), line = css("--line");
+  bar([118,0,-45], [118,0,260], css("--soft"), 40);                              // camera pole
+  g.save(); g.translate(...P([118,0,30])); g.rotate(-Math.PI/2); g.fillStyle=css("--panel"); g.font="600 22px system-ui"; g.textAlign="center"; g.fillText("camera pole", 0, 8); g.restore();
+  poly(ring(80,-45), line, css("--soft")); poly(ring(80,-9), css("--bg"), css("--soft"));
+  const M = rot(s.roll, s.pitch), centre = [0,0,s.z];
+  const at = v => mul(M, v).map((q, i) => q + centre[i]);
+  ANG.map((a, k) => ({a, k, depth: Math.cos(a)*Math.sin(az) + Math.sin(a)*Math.cos(az)})).sort((p, q) => q.depth - p.depth).forEach(({a, k}) => {
+    const ph = s.arm[k]*Math.PI/180, e = [Math.cos(a), Math.sin(a)], r = SH_R + L1*Math.cos(ph);
+    const shaft = [e[0]*SH_R, e[1]*SH_R, SH_Z], pin = [e[0]*r, e[1]*r, SH_Z + L1*Math.sin(ph)], joint = at([RB*e[0], RB*e[1], 0]);
+    bar(shaft, pin, css("--go"), 20); bar(pin, joint, "#c9772b", 15);
+    const lab = P([e[0]*(r+24), e[1]*(r+24), pin[2]-14]); g.fillStyle = ink; g.font = "600 24px system-ui"; g.textAlign="center"; g.fillText("Servo "+(k+1), ...lab);
+  });
+  poly(ring(R, TOP-5).map(at), "#555c58"); poly(ring(R, TOP).map(at), "#232826", "#6d7571", 3);
+  poly(ring(8, TOP).map(at), null, "#6d7571", 2);
+  if (s.on) { const b = P(at([s.x, s.y, TOP+BALL])), f = P(at([s.x, s.y, TOP]));
+    g.beginPath(); g.ellipse(f[0], f[1], 70, 30, 0, 0, 7); g.fillStyle = "rgba(0,0,0,.45)"; g.fill();
+    const sh = g.createRadialGradient(b[0]-28, b[1]-32, 8, b[0], b[1], 88); sh.addColorStop(0, "#fff"); sh.addColorStop(1, "#b9c0bc");
+    g.beginPath(); g.arc(b[0], b[1], BALL*4, 0, 7); g.fillStyle = sh; g.fill(); }
+}
+
+function drawCamera(s) {
+  const c = $("cam"), g = c.getContext("2d"), src = new Uint8Array(sim.memory.buffer, sim.sim_image(), 76800), im = g.createImageData(320, 240);
+  for (let i = 0; i < 76800; i++) { im.data[4*i] = im.data[4*i+1] = im.data[4*i+2] = src[i]; im.data[4*i+3] = 255; }
+  g.putImageData(im, 0, 0);
+  g.strokeStyle = "#3fc79b"; g.lineWidth = 1; g.beginPath(); g.arc(160, 120, 105, 0, 7); g.stroke();
+  if (s.seen) { g.strokeStyle = "#e0431f"; g.lineWidth = 2; g.beginPath(); g.moveTo(s.px-9, s.py); g.lineTo(s.px+9, s.py); g.moveTo(s.px, s.py-9); g.lineTo(s.px, s.py+9); g.stroke(); }
+}
+
+function drawPlot() {
+  const c = $("plot"), g = c.getContext("2d"), W = c.width, H = c.height, X = t => 60 + (W-70)*(t - T0)/15, Y = d => H-34 - (H-50)*d/90;
+  const T1 = history.length ? Math.max(15, history.at(-1)[0]) : 15, T0 = T1 - 15;
+  g.clearRect(0, 0, W, H); g.font = "22px system-ui"; g.textAlign = "right"; g.fillStyle = css("--soft"); g.strokeStyle = css("--line"); g.lineWidth = 2;
+  for (const d of [0, 30, 60]) { g.beginPath(); g.moveTo(60, Y(d)); g.lineTo(W-10, Y(d)); g.stroke(); g.fillText(d, 50, Y(d)+7); }
+  g.strokeStyle = css("--warn"); g.setLineDash([10, 8]); g.beginPath(); g.moveTo(60, Y(R)); g.lineTo(W-10, Y(R)); g.stroke(); g.setLineDash([]);
+  g.textAlign = "left"; g.fillStyle = css("--warn"); g.fillText("edge of the platform", 70, Y(R)+26); g.fillStyle = css("--soft"); g.fillText("mm", 14, H-6);
+  g.strokeStyle = css("--go"); g.lineWidth = 4; g.beginPath(); let pen = false;
+  for (const [t, d] of history) { if (t < T0) continue; if (d == null) { pen = false; continue; } pen ? g.lineTo(X(t), Y(d)) : g.moveTo(X(t), Y(d)); pen = true; } g.stroke();
+}
+
+function showText(s) {
+  const d = Math.hypot(s.x, s.y), recent = history.filter(h => h[0] > s.t - 3 && h[1] != null).map(h => h[1]);
+  const worst = recent.length ? Math.max(...recent) : 0, st = $("status");
+  let text, bad = false;
+  if (!s.on) { text = "The ball fell off. Press Start over, or click the camera image to put it back."; bad = true; }
+  else if (s.held) text = "A finger is holding the ball. Press Balance to let go.";
+  else if (s.mode === "x") text = "Tilting toward the camera pole: the ball should roll to the pole.";
+  else if (worst < 20) text = `Balanced: within ${worst.toFixed(0)} mm of the centre for the last 3 seconds.`;
+  else text = `Working: the ball is ${d.toFixed(0)} mm from the centre.`;
+  if (st.textContent !== text) st.textContent = text; st.style.color = bad ? "var(--warn)" : "";
+  const rows = [["Ball from centre", s.on ? d.toFixed(1)+" mm" : "–"], ["Requested tilt", `${s.tiltX.toFixed(1)}° / ${s.tiltY.toFixed(1)}°`],
+    ["Servo angles", s.servo.map(a => a.toFixed(1)+"°").join("  ")], ["Gains kp / ki / kd", [s.kp, s.ki, s.kd].map(v => v.toFixed(3)).join(" / ")]];
+  $("values").innerHTML = rows.map(r => `<tr><td>${r[0]}</td><td>${r[1]}</td></tr>`).join("");
+}
+
+function frame(now) {
+  sim.sim_step(Math.min(50, Math.max(0, Math.round(now - last)))); last = now;
+  const s = state(); history.push([s.t, s.on ? Math.hypot(s.x, s.y) : null]); if (history.length > 2400) history.shift();
+  drawView(s); drawCamera(s); drawPlot(); if (now >= textAt) { showText(s); textAt = now + 120; }
+  requestAnimationFrame(frame);
+}
+
+WebAssembly.instantiate(Uint8Array.from(atob(WASM), c => c.charCodeAt(0)), {}).then(({instance}) => {
+  sim = instance.exports; if (sim._initialize) sim._initialize();
+  $("sliders").innerHTML = SLIDERS.map(([n, o, a, b, st, d, u]) => `<label>${n}<output></output><input type="range" min="${a}" max="${b}" step="${st}" value="${d}" data-o="${o}" data-d="${d}" data-u="${u}"></label>`).join("");
+  $("sliders").oninput = e => { sim.sim_option(OPT[e.target.dataset.o], +e.target.value); showSlider(e.target); };
+  CASES.forEach(([n], i) => { const b = document.createElement("button"); b.textContent = n; b.onclick = () => applyCase(i); $("cases").append(b); });
+  document.querySelectorAll("[data-key]").forEach(b => b.onclick = () => key(b.dataset.key));
+  $("flick").onclick = () => { const a = Math.random()*2*Math.PI; sim.sim_flick(120*Math.cos(a), 120*Math.sin(a)); };
+  $("reset").onclick = () => applyCase(current);
+  $("cam").onclick = e => { const r = e.target.getBoundingClientRect(), m = 172.5/220; const x = ((e.clientX-r.left)/r.width*320-160)*m, y = -((e.clientY-r.top)/r.height*240-120)*m;
+    if (Math.hypot(x, y) < R-5) sim.sim_place(x, y); };
+  addEventListener("keydown", e => { if (!e.metaKey && !e.ctrlKey && !e.altKey && /^[lxb1-6]$/.test(e.key)) key(e.key); });
+  applyCase(0); if (location.hash === "#balance") { key("b"); sim.sim_step(8000); } last = performance.now(); requestAnimationFrame(frame);
+}).catch(e => { $("status").textContent = "The simulator could not start: " + e.message; });
+</script>
+</body>
+</html>
