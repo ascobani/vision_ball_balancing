@@ -133,7 +133,7 @@ function drawCamera(s) {
   const c = $("cam"), g = c.getContext("2d"), src = new Uint8Array(sim.memory.buffer, sim.sim_image(), 76800), im = g.createImageData(320, 240);
   for (let i = 0; i < 76800; i++) { im.data[4*i] = im.data[4*i+1] = im.data[4*i+2] = src[i]; im.data[4*i+3] = 255; }
   g.putImageData(im, 0, 0);
-  g.strokeStyle = "#3fc79b"; g.lineWidth = 1; g.beginPath(); g.arc(160, 120, 105, 0, 7); g.stroke();
+  g.strokeStyle = "#3fc79b"; g.lineWidth = 1; g.beginPath(); g.arc(150, 110, 64, 0, 7); g.stroke();
   if (s.seen) { g.strokeStyle = "#e0431f"; g.lineWidth = 2; g.beginPath(); g.moveTo(s.px-9, s.py); g.lineTo(s.px+9, s.py); g.moveTo(s.px, s.py-9); g.lineTo(s.px, s.py+9); g.stroke(); }
 }
 
