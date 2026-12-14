@@ -69,7 +69,7 @@ BallVelocity update_velocity(BallTracker &state, const BallPosition &pos, uint64
     float rawVx = (x - state.prevX) / dt;
     float rawVy = (y - state.prevY) / dt;
 
-    // alçak geçiren filtre
+    // low pass filter
     constexpr float filterTau =
             CAM_CAPTURE_INTERVAL_MS * 1e-3f;
 
