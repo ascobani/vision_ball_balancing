@@ -52,3 +52,7 @@ Seri ekran kapalıyken çalıştır. Kartın gördüğü resmi `frame.png` olara
 ```sh
 ~/.platformio/penv/bin/python tools/get_image.py frame.png
 ```
+
+## Lisans
+
+[MIT](LICENSE)
