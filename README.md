@@ -55,7 +55,7 @@ Seri ekran kapalıyken çalıştır. Kartın gördüğü resmi `frame.png` olara
 
 ## Katkı yapanlar
 
-- Ali Sinan Çobanı
+- Ali Sinan Çobani
 - Betül Çelik
 - Zeynep Yıldırım
 
