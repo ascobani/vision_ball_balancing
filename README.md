@@ -53,6 +53,12 @@ Seri ekran kapalıyken çalıştır. Kartın gördüğü resmi `frame.png` olara
 ~/.platformio/penv/bin/python tools/get_image.py frame.png
 ```
 
+## Katkı yapanlar
+
+- Ali Sinan Cobani
+- Betul Celik
+- Zeynep Yildirim
+
 ## Lisans
 
 [MIT](LICENSE)
