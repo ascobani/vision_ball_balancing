@@ -1,10 +1,5 @@
 #!/usr/bin/env python3
-"""Save the current camera frame from the board as a PNG.
-
-    ~/.platformio/penv/bin/python tools/get_image.py [frame.png] [serial port]
-
-Close the serial monitor first: only one program can use the port.
-"""
+"""Kullanım: get_image.py [frame.png] [port]"""
 import re
 import struct
 import sys
@@ -17,20 +12,19 @@ CONFIG = Path(__file__).resolve().parent.parent / "src/common/config.h"
 
 def find_port():
     from serial.tools import list_ports
-    ports = [p.device for p in list_ports.comports() if p.vid == 0x303A]  # Espressif
+    ports = [p.device for p in list_ports.comports() if p.vid == 0x303A]
     if len(ports) != 1:
         sys.exit(f"Expected one ESP32 board, found {ports or 'none'}. Pass the port as the second argument.")
     return ports[0]
 
 
 def read_frame(port, timeout=20):
-    """Ask for a frame and return (width, height, pixels). Log lines in between are skipped."""
     width = height = 0
     rows = []
     asked = float("-inf")
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
-        if not height and time.monotonic() - asked > 2:  # ask again if the board was still booting
+        if not height and time.monotonic() - asked > 2:
             port.write(b"p")
             asked = time.monotonic()
         line = port.readline().decode("ascii", "ignore").strip()
@@ -42,7 +36,7 @@ def read_frame(port, timeout=20):
         elif height and line == "IMG END":
             if len(rows) == height:
                 return width, height, b"".join(rows)
-            height = 0  # a row was lost: request a new frame
+            height = 0
     sys.exit("No complete frame received. Is the current firmware uploaded and running?")
 
 
@@ -51,7 +45,7 @@ def to_png(width, height, pixels):
         return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
 
     raw = b"".join(b"\0" + pixels[y * width:(y + 1) * width] for y in range(height))
-    header = struct.pack(">IIBBBBB", width, height, 8, 0, 0, 0, 0)  # 8-bit grayscale
+    header = struct.pack(">IIBBBBB", width, height, 8, 0, 0, 0, 0)
     return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header) + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b"")
 
 

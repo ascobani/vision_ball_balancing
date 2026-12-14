@@ -17,7 +17,6 @@ esp_err_t init_camera(void) {
     LOG_INFO("PSRAM: %zu MB", esp_psram_get_size() / (1024 * 1024));
     LOG_INFO("Initializing camera: RGB565, QVGA (320 x 240)");
 
-    // Zero-initialize first, then use the XIAO ESP32S3 Sense pins from config.h.
     camera_config_t cameraConfig = {};
     cameraConfig.pin_pwdn = CAM_PWDN_PIN;
     cameraConfig.pin_reset = CAM_RESET_PIN;
@@ -25,7 +24,6 @@ esp_err_t init_camera(void) {
     cameraConfig.pin_sccb_sda = CAM_SIOD_PIN;
     cameraConfig.pin_sccb_scl = CAM_SIOC_PIN;
 
-    // Camera Y2..Y9 correspond to the driver's data inputs D0..D7.
     cameraConfig.pin_d0 = CAM_Y2_PIN;
     cameraConfig.pin_d1 = CAM_Y3_PIN;
     cameraConfig.pin_d2 = CAM_Y4_PIN;
@@ -38,14 +36,12 @@ esp_err_t init_camera(void) {
     cameraConfig.pin_href = CAM_HREF_PIN;
     cameraConfig.pin_pclk = CAM_PCLK_PIN;
 
-    // Reserve LEDC timer/channel 0 for the camera clock, not future servo PWM.
     cameraConfig.xclk_freq_hz = CAM_XCLK_FREQ_HZ;
     cameraConfig.ledc_timer = LEDC_TIMER_0;
     cameraConfig.ledc_channel = LEDC_CHANNEL_0;
     cameraConfig.pixel_format = PIXFORMAT_GRAYSCALE;
     cameraConfig.frame_size = FRAMESIZE_QVGA;
-    cameraConfig.jpeg_quality = 12; // Only used if pixel_format is JPEG.
-    // Two buffers: the sensor fills one while we process the other, always newest first.
+    cameraConfig.jpeg_quality = 12;
     cameraConfig.fb_count = 2;
     cameraConfig.fb_location = CAMERA_FB_IN_PSRAM;
     cameraConfig.grab_mode = CAMERA_GRAB_LATEST;
@@ -55,15 +51,18 @@ esp_err_t init_camera(void) {
         return error;
     }
 
-    // The driver runs the OV3660 at 11 fps for QVGA. Use the PLL setting it keeps for
-    // smaller frames: twice the sensor clock (40 MHz), same 10 MHz pixel clock.
     sensor_t *sensor = esp_camera_sensor_get();
     if (sensor->id.PID == OV3660_PID) {
-        // bypass, multiplier, sys_div, root_2x, pre_div, seld5, pclk_manual, pclk_div
+        // 11 yerine 22 fps
         if (sensor->set_pll(sensor, 0, 8, 1, 0, 0, 0, 1, 8) != 0) {
             LOG_WARN("Could not raise the sensor clock; staying at the default frame rate");
         }
+        // aynalı görüntüyü düzeltir
+        if (sensor->set_vflip(sensor, 1) != 0) {
+            LOG_ERROR("Could not unmirror the picture; balancing will not work");
+        }
     }
+    set_camera_exposure(CAMERA_EXPOSURE);
 
     return ESP_OK;
 }
@@ -89,9 +88,18 @@ void release_picture(camera_fb_t *picture) {
     }
 }
 
+void set_camera_exposure(int exposure) {
+    sensor_t *sensor = esp_camera_sensor_get();
+    if (sensor->set_exposure_ctrl(sensor, 0) != 0 || sensor->set_gain_ctrl(sensor, 0) != 0 ||
+        sensor->set_agc_gain(sensor, 0) != 0 || sensor->set_aec_value(sensor, exposure) != 0) {
+        LOG_ERROR("Could not set the camera exposure");
+        return;
+    }
+    LOG_WARN("Camera exposure: %d", exposure);
+}
+
+// tools/get_image.py okur
 void dump_picture(const camera_fb_t &picture) {
-    // Hex, not raw bytes: the console rewrites \n as \r\n, which corrupts binary data.
-    // One puts() per row keeps log lines from other tasks out of the middle of a row.
     static constexpr char HEX[] = "0123456789abcdef";
     std::string row(picture.width * 2, '0');
 

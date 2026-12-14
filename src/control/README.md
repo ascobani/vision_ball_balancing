@@ -2,7 +2,8 @@
 
 `balance.cpp` turns the ball position into a platform tilt, once per camera frame.
 `servo/ik_3rrs.h`, from the CAD package, turns that tilt into three servo angles.
-Nothing moves until a key is pressed in the serial monitor (`pio device monitor`):
+The robot starts to balance as soon as it has power; no computer is needed. These keys in the
+serial monitor (`pio device monitor`) change that:
 
 | Key | Action |
 |---|---|
@@ -13,6 +14,9 @@ Nothing moves until a key is pressed in the serial monitor (`pio device monitor`
 | `1` `2` | kp down / up 10 % |
 | `3` `4` | ki down / up 10 % |
 | `5` `6` | kd down / up 10 % |
+| `7` `8` | Camera exposure down / up |
+| `c` | Tilt in a circle, one turn every 3 s |
+| `q` `w` `e` | Raise arm 1 / 2 / 3 by one degree; `Q` `W` `E` lower it |
 
 ## First run, in this order
 
@@ -21,7 +25,8 @@ Nothing moves until a key is pressed in the serial monitor (`pio device monitor`
    horizontal. If an arm goes down when its servo goes to 100 degrees, set its
    `SERVO_SIGN` in `servo/ik_3rrs.h` to -1.
    The teeth on the servo shaft will not allow exactly 24 degrees: use the closest tooth.
-3. Press `l`. If the platform is not level, adjust `SERVO_CENTER` in the same file.
+3. Press `l`. If the platform is not level, use `q` `w` `e` and copy the logged values to
+   `SERVO_CENTER` in the same file.
 4. Fix the camera, run `tools/get_image.py`, and set `PLATFORM_CENTER_X_PX`,
    `PLATFORM_CENTER_Y_PX` and `PLATFORM_RADIUS_PX` in `common/config.h`.
 5. Put the ball in the middle and press `x`. It must roll toward the camera pole. The log

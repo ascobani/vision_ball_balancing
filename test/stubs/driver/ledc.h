@@ -1,4 +1,3 @@
-// Host-only stand-in: remembers the duty of each PWM channel instead of driving pins.
 #pragma once
 #include <cstdint>
 #include "esp_err.h"

@@ -1,7 +1,5 @@
 #!/bin/sh
-# Rebuild simulator.html after changing firmware code, then run every scenario.
-# simulator.html itself needs nothing: just open it in a browser.
-# Needs: brew install llvm wasi-libc wasi-runtimes, plus wasm-ld (brew install lld, or Rust).
+# brew install llvm wasi-libc wasi-runtimes lld
 set -e
 cd "$(dirname "$0")/../.."
 SOURCES="tools/simulator/sim.cpp src/control/balance.cpp src/vision/vision.cpp src/servo/servo.cpp"
@@ -12,7 +10,6 @@ c++ $FLAGS $SOURCES -o "$OUT/check" && "$OUT/check" "$@"
 
 BREW=$(brew --prefix)
 LD=$(command -v wasm-ld || ls "$HOME"/.rustup/toolchains/stable-*/lib/rustlib/*/bin/gcc-ld/wasm-ld | head -1)
-# Rust's copy of wasm-ld needs help finding its own LLVM library.
 export DYLD_FALLBACK_LIBRARY_PATH="${LD%/lib/rustlib/*}/lib"
 LIBC=$BREW/opt/wasi-libc/share/wasi-sysroot
 LIBCXX=$BREW/opt/wasi-runtimes/share/wasi-sysroot

@@ -1,6 +1,3 @@
-// Simulated hardware around the real firmware code: vision.cpp, balance.cpp, servo.cpp and
-// ik_3rrs.h are compiled in unchanged. Built two ways by build.sh: as the browser simulator,
-// and as a command line check that runs every scenario below.
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -15,23 +12,24 @@ namespace {
 constexpr int W = 320, H = 240;
 constexpr float DEG = static_cast<float>(M_PI) / 180;
 constexpr float PLATFORM_R = PLATFORM_DIAMETER_MM / 2;
-constexpr float BALL_R = 20;          // 40 mm table tennis ball
-constexpr float TOP_ABOVE_JOINTS = 21; // CAD: joints at 82 mm, platform surface at 103 mm
-constexpr float CAMERA_Z = 103 + 245; // CAD: camera 245 mm above the platform
+constexpr float BALL_R = 20;
+constexpr float TOP_ABOVE_JOINTS = 21;
+constexpr float CAMERA_Z = 103 + 245;
 constexpr float FOCAL_PX = PLATFORM_RADIUS_PX * 245 / PLATFORM_R;
 
 enum Option { FRAME_MS, LOST_SHARE, PLAY_DEG, TABLE_TILT, ARM_ERROR, DESK, CAMERA_TURN, GRAVITY_SHARE, SERVO_TAU, EXTRA_DELAY, OPTIONS };
+// Option sırasıyla
 constexpr float DEFAULTS[OPTIONS] = {
-    45,    // ms between camera frames
-    0.02f, // share of frames lost
-    0.5f,  // degrees of play in gears and joints
-    1.0f,  // degrees the table is off level
-    0,     // degrees the servo arms are mounted off, see ARM_PATTERN
-    255,   // brightness of the desk around the platform
-    0,     // degrees the camera is turned compared to CAMERA_ROTATION_DEG
-    0.6f,  // 3/5 for a hollow ball, 5/7 for a solid one
-    30,    // servo response time in ms
-    0,     // ms of extra delay before a command reaches the servos, up to 255
+    45,
+    0.02f,
+    0.5f,
+    1.0f,
+    0,
+    255,
+    0,
+    0.6f,
+    30,
+    0,
 };
 constexpr float ARM_PATTERN[3] = {1, -0.6f, 0.4f};
 float option[OPTIONS];
@@ -40,16 +38,14 @@ uint8_t image[W * H];
 struct Pose { float roll, pitch, z; };
 struct World {
     int ms;
-    float x, y, vx, vy;       // ball on the platform, mm
+    float x, y, vx, vy;
     bool held, onPlatform;
-    float servo[3], arm[3];   // servo shaft angle; crank angle after gear play
+    float servo[3], arm[3];
     Pose pose;
-    // The frame being exposed shows the world as it was when the exposure started.
     float shotX, shotY; bool shotBall; Pose shotPose;
     int processAt;
 } w;
 
-// Firmware state, as in main.cpp
 BallTracker tracker;
 Balancer balancer;
 char mode;
@@ -59,7 +55,7 @@ Tilt tilt;
 uint32_t rng;
 float chance() { rng ^= rng << 13; rng ^= rng >> 17; rng ^= rng << 5; return (rng >> 8) / 16777216.0f; }
 
-// Draw what the camera sees: one ray per pixel against the platform plane and the ball.
+// kamera görüntüsünü çizer
 void take_picture() {
     float R[3][3];
     ik3rrs::rotm(w.shotPose.roll, w.shotPose.pitch, 0, R);
@@ -83,7 +79,6 @@ void take_picture() {
                 const float C = b[0] * b[0] + b[1] * b[1] + oz * oz - BALL_R * BALL_R, D = B * B - A * C;
                 if (D > 0) {
                     const float hit = (-B - std::sqrt(D)) / A;
-                    // Lamp from the upper left, so one side of the ball is darker, as in the real frames.
                     const float nx = (d[0] * hit - b[0]) / BALL_R, ny = (d[1] * hit - b[1]) / BALL_R, nz = (oz - hit) / BALL_R;
                     light = 95 + 160 * std::max(0.0f, -0.45f * nx + 0.35f * ny + 0.82f * nz);
                 }
@@ -93,7 +88,7 @@ void take_picture() {
     }
 }
 
-// The body of the loop in main.cpp.
+// main.cpp döngüsü
 void firmware_loop() {
     const camera_fb_t picture{image, sizeof image, W, H};
     const BallPosition pos = process_picture(picture);
@@ -106,7 +101,7 @@ void firmware_loop() {
     seen = pos;
 }
 
-// Platform pose for the current crank angles: Newton on the firmware's inverse kinematics.
+// krank açıları -> platform
 void solve_pose() {
     for (int i = 0; i < 4; i++) {
         float phi[3], f[3], J[3][3], step[3];
@@ -133,7 +128,7 @@ void step_ms() {
     if (w.ms % static_cast<int>(option[FRAME_MS]) == 0) {
         if (chance() >= option[LOST_SHARE]) {
             take_picture();
-            w.processAt = w.ms + 12; // measured on the board
+            w.processAt = w.ms + 12;
         }
         w.shotX = w.x; w.shotY = w.y; w.shotBall = w.onPlatform; w.shotPose = w.pose;
     }
@@ -144,29 +139,30 @@ void step_ms() {
         static uint32_t sent[3][256];
         sent[k][w.ms & 255] = stub_duty[LEDC_CHANNEL_1 + k];
         const uint32_t duty = sent[k][(w.ms - static_cast<int>(option[EXTRA_DELAY])) & 255];
-        if (w.ms % 20 == 0 && duty != 0) target[k] = (duty * 20000.0f / 16384 - 500) * 180 / 2000; // next 50 Hz pulse
+        if (w.ms % 20 == 0 && duty != 0) target[k] = (duty * 20000.0f / 16384 - 500) * 180 / 2000;
         if (duty == 0) target[k] = w.servo[k];
         const float error = target[k] - w.servo[k];
-        if (std::fabs(error) > 0.2f) // MG90S: 5 us dead band, 0.1 s per 60 degrees
+        if (std::fabs(error) > 0.2f)
             w.servo[k] += std::clamp(error * 1000 / option[SERVO_TAU], -600.0f, 600.0f) * DT;
-        const float crank = ik3rrs::PHI_NEUTRAL + w.servo[k] - 90 + option[ARM_ERROR] * ARM_PATTERN[k];
+        const float crank = ik3rrs::PHI_NEUTRAL + ik3rrs::SERVO_SIGN[k] * (w.servo[k] - ik3rrs::SERVO_CENTER[k]) + option[ARM_ERROR] * ARM_PATTERN[k];
         w.arm[k] = std::clamp(w.arm[k], crank - option[PLAY_DEG] / 2, crank + option[PLAY_DEG] / 2);
     }
     solve_pose();
 
+    // topun hareketi
     if (w.onPlatform && !w.held) {
         const float roll = (w.pose.roll - option[TABLE_TILT] * 0.6f) * DEG, pitch = (w.pose.pitch + option[TABLE_TILT] * 0.8f) * DEG;
         const float g = 9810 * option[GRAVITY_SHARE];
         w.vx += g * std::sin(pitch) * DT;
         w.vy -= g * std::cos(pitch) * std::sin(roll) * DT;
-        const float speed = std::hypot(w.vx, w.vy), drag = 0.004f * g * DT; // rolling resistance
+        const float speed = std::hypot(w.vx, w.vy), drag = 0.004f * g * DT;
         const float keep = speed > drag ? 1 - drag / speed : 0;
         w.vx *= keep; w.vy *= keep;
         w.x += w.vx * DT; w.y += w.vy * DT;
         if (std::hypot(w.x, w.y) > PLATFORM_R) w.onPlatform = false;
     }
 }
-} // namespace
+}
 
 #define EXPORT extern "C" __attribute__((used, visibility("default")))
 
@@ -225,10 +221,10 @@ const Case CASES[] = {
     {"60 ms more delay than expected", {{EXTRA_DELAY, 60}}, true},
     {"30% of frames lost", {{LOST_SHARE, 0.3f}}, true},
     {"dark desk", {{DESK, 60}}, true},
-    {"camera turned 90 degrees", {{CAMERA_TURN, 90}}, false}, // must fail: proves the direction matters
+    {"camera turned 90 degrees", {{CAMERA_TURN, 90}}, false},
 };
 
-// RMS distance from the centre over the last 5 s of 20 s, worst of several runs. 999 = fell off.
+// merkeze uzaklık (mm), 999 = düştü
 float settled(const Case &c, const float *gains) {
     float worst = 0;
     for (int seed = 1; seed <= 4; seed++) {
@@ -249,7 +245,7 @@ float settled(const Case &c, const float *gains) {
 }
 
 int main(int argc, char **argv) {
-    if (argc > 1 && argv[1][0] == 'd') { // "delay": how much extra delay it survives
+    if (argc > 1 && argv[1][0] == 'd') {
         for (int extra = 0; extra <= 200; extra += 20) {
             const float s = settled({"", {{EXTRA_DELAY, float(extra)}}, true}, nullptr);
             if (s == 999) printf("+%3d ms: ball falls off\n", extra);
@@ -257,7 +253,7 @@ int main(int argc, char **argv) {
         }
         return 0;
     }
-    if (argc > 1) { // "gains": search for the best ones
+    if (argc > 1) {
         struct Row { float worst, normal, g[3]; };
         std::vector<Row> rows;
         for (float kp : {0.02f, 0.03f, 0.04f, 0.05f, 0.06f, 0.07f})

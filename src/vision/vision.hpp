@@ -10,7 +10,6 @@ struct BallPosition {
 
 BallPosition process_picture(const camera_fb_t &picture);
 
-
 struct BallTracker {
     float prevX = 0;
     float prevY = 0;
@@ -22,13 +21,11 @@ struct BallTracker {
     bool initialized = false;
 };
 
-
 struct BallVelocity {
     float x;
     float y;
 };
 
-// Returns 0 while the ball is not detected and on the first frame it is seen again.
 BallVelocity update_velocity(
     BallTracker &state,
     const BallPosition &pos,

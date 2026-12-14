@@ -8,6 +8,7 @@ The board uses 8 MB flash, octal PSRAM, and a native USB Serial/JTAG console.
 ## Where things are
 
 - `src/control/README.md`: keys, first run on the real machine, and tuning
+- `docs/formuller.pdf`: all formulas, from the picture to the servo signal (Turkish)
 - `tools/simulator/simulator.html`: simulator, open it in a browser
 - `hardware/`: 3D files (STL, STEP, 3MF) and assembly notes in `hardware/OKU_BENI.md`
 
@@ -51,7 +52,7 @@ LED blink example has been replaced by camera capture.
 The application stops camera startup with an error log if PSRAM is missing or
 camera initialization fails. If an individual capture returns no frame, it logs
 the failure and retries. Ball detection, balancing and servo control run in the same
-loop; the servos stay off until a key is pressed, see `src/control/README.md`.
+loop; it starts to balance when the power is on, see `src/control/README.md`.
 
 The camera driver is declared in `src/idf_component.yml` and pinned to 2.1.8.
 ESP-IDF's component manager downloads it and loads its Kconfig automatically;

@@ -3,7 +3,7 @@
 #include <algorithm>
 #include <cmath>
 
-// Image pixels to robot millimetres. Image y points down, so it is flipped first.
+// piksel -> mm
 static void to_robot(float imageX, float imageY, float &x, float &y) {
     constexpr float MM_PER_PX = PLATFORM_DIAMETER_MM / (2.0f * PLATFORM_RADIUS_PX);
     constexpr float ROTATION = CAMERA_ROTATION_DEG * static_cast<float>(M_PI) / 180.0f;
@@ -24,10 +24,19 @@ Tilt balance_step(Balancer &state, const BallPosition &pos, const BallVelocity &
     to_robot(pos.x - PLATFORM_CENTER_X_PX, pos.y - PLATFORM_CENTER_Y_PX, x, y);
     to_robot(velocity.x, velocity.y, vx, vy);
 
+    // integral
     state.trimX = std::clamp(state.trimX - state.ki * x * dt, -BALANCE_MAX_TRIM_DEG, BALANCE_MAX_TRIM_DEG);
     state.trimY = std::clamp(state.trimY - state.ki * y * dt, -BALANCE_MAX_TRIM_DEG, BALANCE_MAX_TRIM_DEG);
 
+    // PID
     Tilt tilt{state.trimX - state.kp * x - state.kd * vx, state.trimY - state.kp * y - state.kd * vy};
+    // takılan topu iter
+    const float distance = std::hypot(x, y);
+    if (distance > STUCK_DISTANCE_MM && std::hypot(vx, vy) < STUCK_SPEED_MM_S) {
+        tilt.x -= STUCK_EXTRA_TILT_DEG * x / distance;
+        tilt.y -= STUCK_EXTRA_TILT_DEG * y / distance;
+    }
+    // eğim sınırı
     const float size = std::hypot(tilt.x, tilt.y);
     if (size > BALANCE_MAX_TILT_DEG) {
         tilt.x *= BALANCE_MAX_TILT_DEG / size;

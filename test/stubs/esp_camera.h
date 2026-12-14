@@ -1,4 +1,3 @@
-// Host-only stand-in: just the camera_fb_t fields vision.cpp uses.
 #pragma once
 #include <cstddef>
 #include <cstdint>

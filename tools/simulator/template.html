@@ -78,7 +78,6 @@ const CASES = [
   ["As designed", {}], ["Loose joints", {PLAY:1.5}], ["Table not level", {TABLE:3}], ["Arms mounted 8° off", {ARM:8}],
   ["11 fps camera", {FRAME_MS:90}], ["Too much delay", {DELAY:200}], ["Camera turned 90°", {CAMERA:90}],
 ];
-// Geometry from ik_3rrs.h
 const SH_R=40, SH_Z=-9.79, L1=45, RB=71.402, TOP=21, R=86.25, BALL=20, ANG=[90,210,330].map(a=>a*Math.PI/180);
 const $ = id => document.getElementById(id), css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
 let sim, history = [], seed = 1, current = 0, last = 0, textAt = 0;
@@ -111,7 +110,7 @@ function drawView(s) {
   const ring = (r, z) => Array.from({length:60}, (_, i) => [r*Math.cos(i*Math.PI/30), r*Math.sin(i*Math.PI/30), z]);
   g.clearRect(0, 0, c.width, c.height);
   const ink = css("--ink"), line = css("--line");
-  bar([118,0,-45], [118,0,260], css("--soft"), 40);                              // camera pole
+  bar([118,0,-45], [118,0,260], css("--soft"), 40);
   g.save(); g.translate(...P([118,0,30])); g.rotate(-Math.PI/2); g.fillStyle=css("--panel"); g.font="600 22px system-ui"; g.textAlign="center"; g.fillText("camera pole", 0, 8); g.restore();
   poly(ring(80,-45), line, css("--soft")); poly(ring(80,-9), css("--bg"), css("--soft"));
   const M = rot(s.roll, s.pitch), centre = [0,0,s.z];

@@ -13,7 +13,6 @@ static const char *TAG = "servo";
 #define M_PI 3.14159265358979323846f
 #endif
 
-// config.h'ta yoksa varsayılan ölçüler
 #ifndef SERVO_ARM_LENGTH_MM
 #define SERVO_ARM_LENGTH_MM     20.0f
 #endif
@@ -34,18 +33,16 @@ static const char *TAG = "servo";
 #define SERVO_MAX_SAFE_ANGLE    150.0f
 #endif
 
-// pinler config.h'tan geliyor (D0=1, D1=2, D3=4)
 static const int SERVO_PINS[SERVO_COUNT] = {
     SERVO_1_PIN,
     SERVO_2_PIN,
     SERVO_3_PIN
 };
 
-// Timer 0 ve Channel 0 kameranın XCLK'sı için ayrılmış, ona dokunma.
-// o yüzden servolar Timer 1 ve Channel 1, 2, 3'te
+// timer 0 ve kanal 0 kameranın
 static const ledc_timer_t SERVO_TIMER = LEDC_TIMER_1;
 static const ledc_mode_t SERVO_SPEED_MODE = LEDC_LOW_SPEED_MODE;
-static const ledc_timer_bit_t SERVO_DUTY_RES = LEDC_TIMER_14_BIT; // 16384 adım
+static const ledc_timer_bit_t SERVO_DUTY_RES = LEDC_TIMER_14_BIT;
 
 static const ledc_channel_t SERVO_CHANNELS[SERVO_COUNT] = {
     LEDC_CHANNEL_1,
@@ -53,17 +50,16 @@ static const ledc_channel_t SERVO_CHANNELS[SERVO_COUNT] = {
     LEDC_CHANNEL_3
 };
 
-// servolar platformun etrafında 0, 120, 240 derecede duruyor (radyan)
 static const float SERVO_MOUNT_ANGLES_RAD[SERVO_COUNT] = {
     0.0f,
     (120.0f * (float)M_PI) / 180.0f,
     (240.0f * (float)M_PI) / 180.0f
 };
 
-// pulse süresini (us) duty değerine çevirir
+// mikrosaniye -> duty
 static uint32_t pulse_us_to_duty(uint32_t pulse_us) {
-    uint32_t period_us = 1000000UL / SERVO_FREQUENCY_HZ; // 50 Hz -> 20000 us
-    uint32_t max_duty = (1UL << SERVO_DUTY_RES);         // 2^14 = 16384
+    uint32_t period_us = 1000000UL / SERVO_FREQUENCY_HZ;
+    uint32_t max_duty = (1UL << SERVO_DUTY_RES);
     return (pulse_us * max_duty) / period_us;
 }
 
@@ -90,7 +86,7 @@ esp_err_t servo_init(void) {
         ch_conf.channel    = SERVO_CHANNELS[i];
         ch_conf.intr_type  = LEDC_INTR_DISABLE;
         ch_conf.timer_sel  = SERVO_TIMER;
-        ch_conf.duty       = center_duty; // 90 derecede (1500 us) başla
+        ch_conf.duty       = center_duty;
         ch_conf.hpoint     = 0;
 
         err = ledc_channel_config(&ch_conf);
@@ -155,16 +151,13 @@ esp_err_t servo_center_all(void) {
 }
 
 float servo_height_to_angle(float height_offset_mm) {
-    // asin sadece -1 ile 1 arasında çalışır, o yüzden oranı sınırlıyoruz
     float sin_val = height_offset_mm / SERVO_ARM_LENGTH_MM;
     if (sin_val > 0.95f) sin_val = 0.95f;
     if (sin_val < -0.95f) sin_val = -0.95f;
 
-    // 0 mm = 90 derece (kol yatay). + yukarı, - aşağı
     float delta_angle_deg = asinf(sin_val) * (180.0f / (float)M_PI);
     float target_angle = (float)SERVO_CENTER_ANGLE + delta_angle_deg;
 
-    // kollar sıkışmasın diye güvenli aralıkta tut
     if (target_angle < SERVO_MIN_SAFE_ANGLE) target_angle = SERVO_MIN_SAFE_ANGLE;
     if (target_angle > SERVO_MAX_SAFE_ANGLE) target_angle = SERVO_MAX_SAFE_ANGLE;
     return target_angle;
@@ -187,12 +180,11 @@ esp_err_t servo_set_all_heights_mm(float h1_mm, float h2_mm, float h3_mm) {
     return servo_set_height_offset_mm(2, h3_mm);
 }
 
+// eğim -> servo açıları
 esp_err_t servo_set_platform_tilt(float tilt_x_deg, float tilt_y_deg) {
-    // Gercek mekanizmanin (3-RRS) ters kinematigi, olculer CAD modelinden: ik_3rrs.h.
-    // +X tarafinin alcalmasi Y ekseni etrafinda +, +Y tarafinin alcalmasi X ekseni etrafinda - donme.
     float angles[SERVO_COUNT];
     if (!ik3rrs::servoAngles(-tilt_y_deg, tilt_x_deg, angles)) {
-        return ESP_ERR_INVALID_ARG; // ulasilamayan poz: servolar oldugu yerde kalir
+        return ESP_ERR_INVALID_ARG;
     }
     return servo_set_all_angles(angles[0], angles[1], angles[2]);
 }
@@ -200,11 +192,10 @@ esp_err_t servo_set_platform_tilt(float tilt_x_deg, float tilt_y_deg) {
 void servo_test(void) {
     ESP_LOGI(TAG, "Servo test: all servos to %d degrees", SERVO_CENTER_ANGLE);
     if (servo_init() != ESP_OK) {
-        return; // servo_init logs the reason
+        return;
     }
     vTaskDelay(pdMS_TO_TICKS(2000));
 
-    // The last round (servo == SERVO_COUNT) moves all of them together.
     for (int servo = 0; servo <= SERVO_COUNT; servo++) {
         for (const int offset : {10, -10, 0}) {
             const float angle = SERVO_CENTER_ANGLE + offset;
@@ -219,4 +210,10 @@ void servo_test(void) {
         }
     }
     ESP_LOGI(TAG, "Servo test done; servos hold %d degrees", SERVO_CENTER_ANGLE);
+}
+
+void servo_trim(int servo, float degrees) {
+    ik3rrs::SERVO_CENTER[servo] += ik3rrs::SERVO_SIGN[servo] * degrees;
+    ESP_LOGW(TAG, "SERVO_CENTER: %.0f %.0f %.0f", ik3rrs::SERVO_CENTER[0], ik3rrs::SERVO_CENTER[1],
+             ik3rrs::SERVO_CENTER[2]);
 }
