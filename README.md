@@ -34,19 +34,16 @@ pio run --target upload
 pio device monitor
 ```
 
-## Tuşlar
+## Ayar
 
-| Tuş | Ne yapar? |
+Sayıyı dosyada değiştir, sonra yeniden yükle.
+
+| Ne? | Nerede? |
 |---|---|
-| `b` / `l` | Dengele / düz dur |
-| `s` | Servo testi |
-| `x` / `c` | Direğe doğru eğ / daire çiz |
-| `1` `2`, `3` `4`, `5` `6` | kp, ki, kd azalt / artır |
-| `7` `8` | Kamera pozlaması azalt / artır |
-| `q` `w` `e` | Kol 1, 2, 3 yukarı (büyük harf: aşağı) |
-
-Tuşla yapılan ayar kart kapanınca silinir. Kalıcı olması için `src/common/config.h` dosyasına,
-kol ayarını `src/servo/ik_3rrs.h` dosyasına yaz.
+| Denge (PID) | `src/common/config.h`: `PID_KP`, `PID_KI`, `PID_KD` |
+| Kamera ışığı | `src/common/config.h`: `CAMERA_EXPOSURE` |
+| Platformun görüntüdeki yeri | `src/common/config.h`: `PLATFORM_CENTER_X_PX`, `PLATFORM_CENTER_Y_PX` |
+| Platformun düzlüğü | `src/servo/ik_3rrs.h`: `SERVO_CENTER` |
 
 ## Kamera resmi
 

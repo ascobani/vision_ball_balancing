@@ -1,10 +1,7 @@
 #include "servo.h"
-#include <initializer_list>
 #include <math.h>
 #include "driver/ledc.h"
 #include "esp_log.h"
-#include "freertos/FreeRTOS.h"
-#include "freertos/task.h"
 #include "ik_3rrs.h"
 
 static const char *TAG = "servo";
@@ -187,33 +184,4 @@ esp_err_t servo_set_platform_tilt(float tilt_x_deg, float tilt_y_deg) {
         return ESP_ERR_INVALID_ARG;
     }
     return servo_set_all_angles(angles[0], angles[1], angles[2]);
-}
-
-void servo_test(void) {
-    ESP_LOGI(TAG, "Servo test: all servos to %d degrees", SERVO_CENTER_ANGLE);
-    if (servo_init() != ESP_OK) {
-        return;
-    }
-    vTaskDelay(pdMS_TO_TICKS(2000));
-
-    for (int servo = 0; servo <= SERVO_COUNT; servo++) {
-        for (const int offset : {10, -10, 0}) {
-            const float angle = SERVO_CENTER_ANGLE + offset;
-            if (servo < SERVO_COUNT) {
-                ESP_LOGI(TAG, "Servo %d: %.0f degrees", servo + 1, angle);
-                servo_set_angle(servo, angle);
-            } else {
-                ESP_LOGI(TAG, "All servos: %.0f degrees", angle);
-                servo_set_all_angles(angle, angle, angle);
-            }
-            vTaskDelay(pdMS_TO_TICKS(1000));
-        }
-    }
-    ESP_LOGI(TAG, "Servo test done; servos hold %d degrees", SERVO_CENTER_ANGLE);
-}
-
-void servo_trim(int servo, float degrees) {
-    ik3rrs::SERVO_CENTER[servo] += ik3rrs::SERVO_SIGN[servo] * degrees;
-    ESP_LOGW(TAG, "SERVO_CENTER: %.0f %.0f %.0f", ik3rrs::SERVO_CENTER[0], ik3rrs::SERVO_CENTER[1],
-             ik3rrs::SERVO_CENTER[2]);
 }

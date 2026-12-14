@@ -18,8 +18,4 @@ esp_err_t servo_set_all_heights_mm(float h1_mm, float h2_mm, float h3_mm);
 
 esp_err_t servo_set_platform_tilt(float tilt_x_deg, float tilt_y_deg);
 
-// servo: 0-2, + kaldırır
-void servo_trim(int servo, float degrees);
-
-void servo_test(void);
 #endif
