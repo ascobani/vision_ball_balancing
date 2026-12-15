@@ -9,12 +9,12 @@ constexpr float SH_Z = -9.79f;
 constexpr float L1   = 45.0f;
 constexpr float L2   = 73.996f;
 constexpr float RB   = 71.402f;
-constexpr float Z0   = 82.0f;
+constexpr float Z0   = 88.0f; // CAD: 82, kollar çarpmasın diye yüksek
 constexpr float PHI_NEUTRAL = 24.171f;
 constexpr float PHI_MIN = -4.14f, PHI_MAX = 85.86f;
 
 // robot üzerinde ölçüldü
-static float SERVO_CENTER[3] = {87.1f, 92.1f, 90.7f};
+static float SERVO_CENTER[3] = {87.1f, 90.1f, 92.7f};
 static float SERVO_SIGN[3]   = {-1.0f, -1.0f, -1.0f};
 
 static const float ANG[3] = {90.0f * (float)M_PI / 180.0f, 210.0f * (float)M_PI / 180.0f, 330.0f * (float)M_PI / 180.0f};
