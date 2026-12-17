@@ -1,5 +1,59 @@
-#include "config.h"
 #include "vision.hpp"
+
+#include <algorithm>
+#include <cmath>
+
+PlatformCenter platformCenter;
+
+// siyah dairenin kenarı: içi koyu, dışı açık
+bool find_platform(const camera_fb_t &picture) {
+    constexpr int POINTS = 72;
+    constexpr int EDGE = 2;
+
+    int bestScore = 0;
+    int bestCount = 0;
+    PlatformCenter best;
+
+    for (int r = PLATFORM_RADIUS_PX - 3; r <= PLATFORM_RADIUS_PX + 3; r++) {
+        int inX[POINTS], inY[POINTS], outX[POINTS], outY[POINTS];
+        for (int i = 0; i < POINTS; i++) {
+            const float angle = 2 * static_cast<float>(M_PI) * i / POINTS;
+            inX[i] = std::lround((r - EDGE) * std::cos(angle));
+            inY[i] = std::lround((r - EDGE) * std::sin(angle));
+            outX[i] = std::lround((r + EDGE) * std::cos(angle));
+            outY[i] = std::lround((r + EDGE) * std::sin(angle));
+        }
+
+        const int margin = r + EDGE;
+        for (int y = std::max(margin, PLATFORM_CENTER_Y_PX - PLATFORM_SEARCH_PX);
+             y <= std::min<int>(picture.height - 1 - margin, PLATFORM_CENTER_Y_PX + PLATFORM_SEARCH_PX); y++) {
+            for (int x = std::max(margin, PLATFORM_CENTER_X_PX - PLATFORM_SEARCH_PX);
+                 x <= std::min<int>(picture.width - 1 - margin, PLATFORM_CENTER_X_PX + PLATFORM_SEARCH_PX); x++) {
+                int score = 0;
+                int count = 0;
+                for (int i = 0; i < POINTS; i++) {
+                    const int in = picture.buf[(y + inY[i]) * picture.width + x + inX[i]];
+                    const int out = picture.buf[(y + outY[i]) * picture.width + x + outX[i]];
+                    const int step = std::clamp(out - in, 0, 40);
+                    score += step;
+                    count += step >= 10;
+                }
+                if (score > bestScore) {
+                    bestScore = score;
+                    bestCount = count;
+                    best.x = x;
+                    best.y = y;
+                }
+            }
+        }
+    }
+
+    if (bestCount < POINTS / 2) {
+        return false;
+    }
+    platformCenter = best;
+    return true;
+}
 
 BallPosition process_picture(const camera_fb_t &picture) {
     BallPosition pos{};
@@ -13,8 +67,8 @@ BallPosition process_picture(const camera_fb_t &picture) {
     for (int y = 0; y < picture.height; y++) {
         for (int x = 0; x < picture.width; x++) {
             // platform dışını atla
-            const int dx = x - PLATFORM_CENTER_X_PX;
-            const int dy = y - PLATFORM_CENTER_Y_PX;
+            const int dx = x - platformCenter.x;
+            const int dy = y - platformCenter.y;
             if (dx * dx + dy * dy > radius * radius) {
                 continue;
             }

@@ -46,14 +46,15 @@
 #define CAM_CAPTURE_INTERVAL_MS 33
 
 // top: ışık değişirse ayarla
-#define CAMERA_EXPOSURE         348
+#define CAMERA_EXPOSURE         544
 #define BALL_MIN_BRIGHTNESS     110
 #define BALL_MIN_PIXELS         30
 
-// platform: kamera oynarsa yeniden ölç
-#define PLATFORM_CENTER_X_PX    150
-#define PLATFORM_CENTER_Y_PX    110
-#define PLATFORM_RADIUS_PX      64
+// platform: merkez açılışta bulunur, bulunamazsa bu değerler
+#define PLATFORM_CENTER_X_PX    152
+#define PLATFORM_CENTER_Y_PX    108
+#define PLATFORM_SEARCH_PX      20
+#define PLATFORM_RADIUS_PX      65
 #define PLATFORM_DIAMETER_MM    172.5f
 #define CAMERA_ROTATION_DEG     90.0f
 

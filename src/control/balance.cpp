@@ -21,7 +21,7 @@ Tilt balance_step(Balancer &state, const BallPosition &pos, const BallVelocity &
     }
 
     float x, y, vx, vy;
-    to_robot(pos.x - PLATFORM_CENTER_X_PX, pos.y - PLATFORM_CENTER_Y_PX, x, y);
+    to_robot(pos.x - platformCenter.x, pos.y - platformCenter.y, x, y);
     to_robot(velocity.x, velocity.y, vx, vy);
 
     // integral

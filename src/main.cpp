@@ -31,6 +31,18 @@ extern "C" void app_main(void) {
         esp_restart();
     }
 
+    // platform düz dursun
+    servo_set_platform_tilt(0, 0);
+    sleep(2);
+    for (int i = 0; i < 3; i++) {
+        release_picture(capture_picture());
+    }
+    if (camera_fb_t *picture = capture_picture()) {
+        const bool found = find_platform(*picture);
+        LOG_WARN("Platform %s: %d %d", found ? "found" : "not found", platformCenter.x, platformCenter.y);
+        release_picture(picture);
+    }
+
     for (;;) {
         camera_fb_t *picture = capture_picture();
         if (picture == nullptr) {

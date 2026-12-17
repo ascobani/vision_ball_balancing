@@ -16,6 +16,20 @@ int main() {
                 px[y * W + x] = 40;
     const camera_fb_t frame{px.data(), px.size(), W, H};
 
+    // kayan platform bulunur, boş görüntüde eski merkez kalır
+    std::vector<uint8_t> moved(W * H, 150);
+    const camera_fb_t movedFrame{moved.data(), moved.size(), W, H};
+    assert(!find_platform(movedFrame));
+    assert(platformCenter.x == PLATFORM_CENTER_X_PX && platformCenter.y == PLATFORM_CENTER_Y_PX);
+    for (int y = 0; y < H; y++)
+        for (int x = 0; x < W; x++)
+            if (std::hypot(x - PLATFORM_CENTER_X_PX - 9, y - PLATFORM_CENTER_Y_PX + 12) <= PLATFORM_RADIUS_PX)
+                moved[y * W + x] = 40;
+    assert(find_platform(movedFrame));
+    assert(std::abs(platformCenter.x - PLATFORM_CENTER_X_PX - 9) <= 1);
+    assert(std::abs(platformCenter.y - PLATFORM_CENTER_Y_PX + 12) <= 1);
+    platformCenter = {};
+
     // boş platform
     assert(!process_picture(frame).detected);
 

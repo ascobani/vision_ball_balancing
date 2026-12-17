@@ -14,7 +14,7 @@ constexpr float PHI_NEUTRAL = 24.171f;
 constexpr float PHI_MIN = -4.14f, PHI_MAX = 85.86f;
 
 // robot üzerinde ölçüldü
-static float SERVO_CENTER[3] = {87.1f, 90.1f, 92.7f};
+static float SERVO_CENTER[3] = {89.1f, 93.1f, 86.7f};
 static float SERVO_SIGN[3]   = {-1.0f, -1.0f, -1.0f};
 
 static const float ANG[3] = {90.0f * (float)M_PI / 180.0f, 210.0f * (float)M_PI / 180.0f, 330.0f * (float)M_PI / 180.0f};

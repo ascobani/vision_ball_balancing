@@ -1,6 +1,16 @@
 #pragma once
 
+#include "config.h"
 #include "esp_camera.h"
+
+struct PlatformCenter {
+    int x = PLATFORM_CENTER_X_PX;
+    int y = PLATFORM_CENTER_Y_PX;
+};
+
+extern PlatformCenter platformCenter;
+
+bool find_platform(const camera_fb_t &picture);
 
 struct BallPosition {
     float x;
